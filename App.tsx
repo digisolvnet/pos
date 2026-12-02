@@ -11,7 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import { Bill, getBills } from './src/db/database';
 import BillingScreen from './src/screens/BillingScreen';
 import ProductsScreen from './src/screens/ProductsScreen';
@@ -19,7 +20,7 @@ import PrinterSettingsScreen from './src/screens/PrinterSettingsScreen';
 import WhatsAppOrdersScreen from './src/screens/WhatsAppOrdersScreen';
 import KhataBookScreen from './src/screens/KhataBookScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
-import AuthScreen, { AuthUser, clearSavedSession, getSavedSession } from './src/screens/AuthScreen';
+import AuthScreen, { AuthUser, clearSavedSessionAsync, loadSavedSessionAsync } from './src/screens/AuthScreen';
 import { AppLanguage, LANGUAGE_LABELS, t } from './src/utils/i18n';
 import {
   BarcodesListScreen,
@@ -70,7 +71,25 @@ const TOOLBAR_ITEMS: { key: TabKey; label: string }[] = [
 ];
 
 export default function App() {
-  const [authUser, setAuthUser] = useState<AuthUser | null>(() => getSavedSession());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoaded, setAuthLoaded] = useState(false);
+
+  useEffect(() => {
+    loadSavedSessionAsync().then((u) => {
+      setAuthUser(u);
+      setAuthLoaded(true);
+    });
+    if (Platform.OS !== 'web' && !__DEV__) {
+      Updates.checkForUpdateAsync()
+        .then(async (res) => {
+          if (res.isAvailable) {
+            await Updates.fetchUpdateAsync();
+            await Updates.reloadAsync();
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
   const [activeTab, setActiveTab] = useState<TabKey>('billing');
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeColor, setThemeColor] = useState('#1E3A8A');
@@ -258,7 +277,7 @@ export default function App() {
                   alignItems: 'center',
                 }}
                 onPress={() => {
-                  clearSavedSession();
+                  clearSavedSessionAsync();
                   setAuthUser(null);
                 }}
               >
@@ -276,7 +295,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: themeColor }]}>
-      <StatusBar style="light" />
+      <ExpoStatusBar style="light" />
       {/* App Top Bar */}
       <View style={[styles.topToolbar, { backgroundColor: themeColor, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }]}>
         <TouchableOpacity
@@ -345,7 +364,7 @@ export default function App() {
               style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#FEF2F2' }}
               onPress={() => {
                 setMenuOpen(false);
-                clearSavedSession();
+                clearSavedSessionAsync();
                 setAuthUser(null);
               }}
             >

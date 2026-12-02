@@ -556,8 +556,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F6F9' },
   header: {
     backgroundColor: '#1E3A8A',
-    paddingTop: 48,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     paddingHorizontal: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',

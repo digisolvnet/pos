@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { getDatabase } from '../db/database';
 
 export interface AuthUser {
   id: string;
@@ -30,27 +31,56 @@ const SESSION_KEY = 'dukaan_auth_session_v1';
 let memorySession: AuthUser | null = null;
 let memoryUsers: StoredUser[] = [];
 
-export function getSavedSession(): AuthUser | null {
+export async function loadSavedSessionAsync(): Promise<AuthUser | null> {
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
     const raw = localStorage.getItem(SESSION_KEY);
     return raw ? (JSON.parse(raw) as AuthUser) : null;
   }
-  return memorySession;
-}
-
-export function clearSavedSession(): void {
-  memorySession = null;
-  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-    localStorage.removeItem(SESSION_KEY);
+  try {
+    const db = await getDatabase();
+    await db.execAsync(
+      'CREATE TABLE IF NOT EXISTS auth_session (id INTEGER PRIMARY KEY, user_json TEXT);'
+    );
+    const row = await db.getFirstAsync<{ user_json: string }>(
+      'SELECT user_json FROM auth_session WHERE id = 1'
+    );
+    return row ? (JSON.parse(row.user_json) as AuthUser) : null;
+  } catch {
+    return memorySession;
   }
 }
 
-function getCrmUsers(): StoredUser[] {
+export async function clearSavedSessionAsync(): Promise<void> {
+  memorySession = null;
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    localStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    await db.runAsync('DELETE FROM auth_session WHERE id = 1');
+  } catch {
+    // ignore
+  }
+}
+
+async function getCrmUsersAsync(): Promise<StoredUser[]> {
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
     const raw = localStorage.getItem(CRM_USERS_KEY);
     return raw ? (JSON.parse(raw) as StoredUser[]) : [];
   }
-  return memoryUsers;
+  try {
+    const db = await getDatabase();
+    await db.execAsync(
+      'CREATE TABLE IF NOT EXISTS crm_users (id TEXT PRIMARY KEY, phone TEXT UNIQUE, data_json TEXT);'
+    );
+    const rows = await db.getAllAsync<{ data_json: string }>(
+      'SELECT data_json FROM crm_users'
+    );
+    return rows.map((r) => JSON.parse(r.data_json) as StoredUser);
+  } catch {
+    return memoryUsers;
+  }
 }
 
 interface AuthScreenProps {
@@ -72,8 +102,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     phone.trim().length >= 10 &&
     password.trim().length >= 4;
 
-  const handleLogin = () => {
-    const users = getCrmUsers();
+  const handleLogin = async () => {
+    const users = await getCrmUsersAsync();
     const cleanPhone = phone.trim();
     const found = users.find(
       (u) => u.phone === cleanPhone && u.password === password
@@ -89,12 +119,21 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     memorySession = sessionUser;
     if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
       localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
+    } else {
+      const db = await getDatabase();
+      await db.execAsync(
+        'CREATE TABLE IF NOT EXISTS auth_session (id INTEGER PRIMARY KEY, user_json TEXT);'
+      );
+      await db.runAsync(
+        'INSERT OR REPLACE INTO auth_session (id, user_json) VALUES (1, ?)',
+        [JSON.stringify(sessionUser)]
+      );
     }
     onAuthenticated(sessionUser);
   };
 
-  const handleSignup = () => {
-    const users = getCrmUsers();
+  const handleSignup = async () => {
+    const users = await getCrmUsersAsync();
     const cleanPhone = phone.trim();
     if (users.some((u) => u.phone === cleanPhone)) {
       Alert.alert('Already Registered', 'Ye mobile number pehle se registered hai. Login karein.');
@@ -115,6 +154,22 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
       localStorage.setItem(CRM_USERS_KEY, JSON.stringify(memoryUsers));
       localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
+    } else {
+      const db = await getDatabase();
+      await db.execAsync(
+        'CREATE TABLE IF NOT EXISTS crm_users (id TEXT PRIMARY KEY, phone TEXT UNIQUE, data_json TEXT);'
+      );
+      await db.runAsync(
+        'INSERT OR REPLACE INTO crm_users (id, phone, data_json) VALUES (?, ?, ?)',
+        [newUser.id, newUser.phone, JSON.stringify(newUser)]
+      );
+      await db.execAsync(
+        'CREATE TABLE IF NOT EXISTS auth_session (id INTEGER PRIMARY KEY, user_json TEXT);'
+      );
+      await db.runAsync(
+        'INSERT OR REPLACE INTO auth_session (id, user_json) VALUES (1, ?)',
+        [JSON.stringify(sessionUser)]
+      );
     }
     onAuthenticated(sessionUser);
   };
