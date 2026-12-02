@@ -14,6 +14,8 @@ import {
 import * as Print from 'expo-print';
 import QRCode from 'react-native-qrcode-svg';
 import {
+  addCustomer,
+  addUdhaarEntry,
   Bill,
   BillItem,
   BillType,
@@ -137,6 +139,25 @@ export default function BillingScreen() {
       cashAmount,
       upiAmount,
     });
+
+    if (customerName.trim() || customerPhone.trim()) {
+      await addCustomer(
+        customerName.trim() || customerPhone.trim(),
+        customerPhone.trim(),
+        customerAddress.trim()
+      );
+      getCustomers().then(setAllCustomers);
+    }
+
+    if (paymentMode === 'udhaar') {
+      await addUdhaarEntry(
+        customerName.trim() || customerPhone.trim() || 'Walk-in Customer',
+        customerPhone.trim(),
+        'udhaar',
+        grandTotal,
+        bill.billNumber
+      );
+    }
 
     setCompletedBill(bill);
     setCart([]);
@@ -397,7 +418,7 @@ export default function BillingScreen() {
 
             <Text style={styles.smallLabel}>Payment Mode</Text>
             <View style={styles.chipRow}>
-              {(['cash', 'upi', 'card', 'split'] as PaymentMode[]).map((m) => (
+              {(['cash', 'upi', 'card', 'split', 'udhaar'] as PaymentMode[]).map((m) => (
                 <TouchableOpacity
                   key={m}
                   style={[styles.chip, paymentMode === m && styles.chipActive]}
@@ -499,11 +520,10 @@ export default function BillingScreen() {
                 onPress={async () => {
                   if (!completedBill) return;
                   const settings = await getPrinterSettings();
-                  const billLink =
-                    Platform.OS === 'web' && typeof window !== 'undefined'
-                      ? `${window.location.origin}/?bill=${completedBill.billNumber}`
-                      : `https://dukaan.app/bill/${completedBill.billNumber}`;
-                  const msg = `*${settings.shopName}*\nInvoice: ${completedBill.billNumber}\nTotal: ₹${completedBill.total.toFixed(2)}\n\nView Digital Bill (Enter Registered No.):\n${billLink}\n\nThank you for shopping!`;
+                  const lines = completedBill.items
+                    .map((i) => `• ${i.name} x${i.qty} = ₹${(i.price * i.qty).toFixed(2)}`)
+                    .join('\n');
+                  const msg = `*${settings.shopName}*\nInvoice: ${completedBill.billNumber} (${completedBill.paymentMode.toUpperCase()})\n\n${lines}\n\n*Total: ₹${completedBill.total.toFixed(2)}*\nThank you for shopping!`;
                   const cleanPhone = (completedBill.customerPhone || '').replace(/\D/g, '');
                   const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
                   const url = waPhone

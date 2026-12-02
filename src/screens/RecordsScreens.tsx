@@ -40,6 +40,7 @@ import {
   ReturnInvoice,
   saveAdminLicense,
   savePaymentSettings,
+  updateCustomer,
 } from '../db/database';
 import BarcodeView from '../components/BarcodeView';
 
@@ -477,6 +478,7 @@ export function CustomersListScreen() {
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const load = () => getCustomers().then(setCustomers);
   useEffect(() => {
@@ -485,7 +487,12 @@ export function CustomersListScreen() {
 
   const handleAdd = async () => {
     if (!name.trim()) return;
-    await addCustomer(name, phone);
+    if (editingId !== null) {
+      await updateCustomer(editingId, name, phone);
+      setEditingId(null);
+    } else {
+      await addCustomer(name, phone);
+    }
     setName('');
     setPhone('');
     load();
@@ -516,7 +523,7 @@ export function CustomersListScreen() {
           disabled={!name.trim()}
           onPress={handleAdd}
         >
-          <Text style={styles.addBtnText}>Add</Text>
+          <Text style={styles.addBtnText}>{editingId !== null ? 'Update' : 'Add'}</Text>
         </TouchableOpacity>
       </View>
       <FlatList
@@ -530,14 +537,25 @@ export function CustomersListScreen() {
               <Text style={styles.cardTitle}>{item.name}</Text>
               <Text style={styles.cardSub}>{item.phone || 'No Phone'}</Text>
             </View>
-            <TouchableOpacity
-              onPress={async () => {
-                await deleteCustomer(item.id);
-                load();
-              }}
-            >
-              <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '700' }}>Delete</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setEditingId(item.id);
+                  setName(item.name);
+                  setPhone(item.phone || '');
+                }}
+              >
+                <Text style={{ color: '#2563EB', fontSize: 12, fontWeight: '700' }}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={async () => {
+                  await deleteCustomer(item.id);
+                  load();
+                }}
+              >
+                <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '700' }}>Delete</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       />

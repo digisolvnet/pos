@@ -1,11 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Bill, getBills } from './src/db/database';
 import BillingScreen from './src/screens/BillingScreen';
 import ProductsScreen from './src/screens/ProductsScreen';
 import PrinterSettingsScreen from './src/screens/PrinterSettingsScreen';
 import WhatsAppOrdersScreen from './src/screens/WhatsAppOrdersScreen';
+import KhataBookScreen from './src/screens/KhataBookScreen';
+import ReportsScreen from './src/screens/ReportsScreen';
+import AuthScreen, { AuthUser, clearSavedSession, getSavedSession } from './src/screens/AuthScreen';
+import { AppLanguage, LANGUAGE_LABELS, t } from './src/utils/i18n';
 import {
   BarcodesListScreen,
   CustomersListScreen,
@@ -22,26 +37,44 @@ type TabKey =
   | 'barcodes'
   | 'inventory'
   | 'customers'
+  | 'khata'
+  | 'reports'
   | 'wa_orders'
   | 'incoming'
   | 'payments'
-  | 'printer';
+  | 'printer'
+  | 'profile';
+
+const THEME_COLORS = [
+  { name: 'Royal Blue', hex: '#1E3A8A' },
+  { name: 'Emerald', hex: '#065F46' },
+  { name: 'Purple', hex: '#5B21B6' },
+  { name: 'Crimson', hex: '#991B1B' },
+  { name: 'Dark Slate', hex: '#0F172A' },
+];
 
 const TOOLBAR_ITEMS: { key: TabKey; label: string }[] = [
   { key: 'billing', label: 'POS Billing' },
   { key: 'products', label: 'Products' },
-  { key: 'invoices', label: 'Invoices' },
+  { key: 'invoices', label: 'Invoices & Returns' },
   { key: 'barcodes', label: 'Barcodes' },
   { key: 'inventory', label: 'Inventory' },
   { key: 'customers', label: 'Customers' },
+  { key: 'khata', label: 'Udhaar / Khata' },
+  { key: 'reports', label: 'Daily Reports' },
   { key: 'wa_orders', label: 'WA Orders' },
   { key: 'incoming', label: 'Bills Received' },
-  { key: 'payments', label: 'Payments' },
-  { key: 'printer', label: 'Printer' },
+  { key: 'payments', label: 'Payment Settings' },
+  { key: 'printer', label: 'Printer & Templates' },
+  { key: 'profile', label: 'Profile & Theme' },
 ];
 
 export default function App() {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => getSavedSession());
   const [activeTab, setActiveTab] = useState<TabKey>('billing');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [themeColor, setThemeColor] = useState('#1E3A8A');
+  const [language, setLanguage] = useState<AppLanguage>('hinglish');
   const [sharedBillNo, setSharedBillNo] = useState<string | null>(null);
   const [sharedBill, setSharedBill] = useState<Bill | null>(null);
   const [verifyPhone, setVerifyPhone] = useState('');
@@ -63,7 +96,11 @@ export default function App() {
   }, []);
 
   if (sharedBillNo) {
-    return (
+    if (!authUser) {
+    return <AuthScreen onAuthenticated={setAuthUser} />;
+  }
+
+  return (
       <View style={[styles.root, { justifyContent: 'center', padding: 20 }]}>
         <View style={{ backgroundColor: '#FFF', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#CBD5E1' }}>
           <Text style={{ fontSize: 20, fontWeight: '700', color: '#1E3A8A', textAlign: 'center' }}>
@@ -132,6 +169,10 @@ export default function App() {
         return <ProductsScreen />;
       case 'customers':
         return <CustomersListScreen />;
+      case 'khata':
+        return <KhataBookScreen />;
+      case 'reports':
+        return <ReportsScreen />;
       case 'wa_orders':
         return <WhatsAppOrdersScreen />;
       case 'incoming':
@@ -140,46 +181,192 @@ export default function App() {
         return <PaymentSettingsScreen />;
       case 'printer':
         return <PrinterSettingsScreen />;
+      case 'profile':
+        return (
+          <ScrollView style={{ flex: 1, backgroundColor: '#F4F6F9', padding: 16 }}>
+            <View style={{ backgroundColor: '#FFF', borderRadius: 12, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: '#0F172A' }}>
+                Profile & Theme Settings
+              </Text>
+              <Text style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Owner: {authUser?.ownerName} • {authUser?.phone}
+              </Text>
+              <Text style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
+                Shop: {authUser?.shopName}
+              </Text>
+
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 18, marginBottom: 8 }}>
+                App Theme Color
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {THEME_COLORS.map((c) => (
+                  <TouchableOpacity
+                    key={c.hex}
+                    onPress={() => setThemeColor(c.hex)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 20,
+                      borderWidth: 2,
+                      borderColor: themeColor === c.hex ? '#0F172A' : '#E2E8F0',
+                      backgroundColor: '#FFF',
+                    }}
+                  >
+                    <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.hex }} />
+                    <Text style={{ fontSize: 12, fontWeight: '600' }}>{c.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 18, marginBottom: 8 }}>
+                {t(language, 'language')}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(['hinglish', 'english', 'hindi'] as AppLanguage[]).map((lang) => (
+                  <TouchableOpacity
+                    key={lang}
+                    onPress={() => setLanguage(lang)}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 20,
+                      backgroundColor: language === lang ? themeColor : '#E2E8F0',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: language === lang ? '#FFF' : '#334155',
+                      }}
+                    >
+                      {LANGUAGE_LABELS[lang]}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <TouchableOpacity
+                style={{
+                  marginTop: 24,
+                  backgroundColor: '#DC2626',
+                  paddingVertical: 12,
+                  borderRadius: 10,
+                  alignItems: 'center',
+                }}
+                onPress={() => {
+                  clearSavedSession();
+                  setAuthUser(null);
+                }}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 15 }}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        );
     }
   };
 
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={setAuthUser} />;
+  }
+
   return (
-    <View style={styles.root}>
+    <SafeAreaView style={[styles.root, { backgroundColor: themeColor }]}>
       <StatusBar style="light" />
-      <View style={styles.topToolbar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.toolbarScroll}
+      {/* App Top Bar */}
+      <View style={[styles.topToolbar, { backgroundColor: themeColor, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }]}>
+        <TouchableOpacity
+          onPress={() => setMenuOpen(true)}
+          style={{ padding: 6, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 8 }}
         >
-          {TOOLBAR_ITEMS.map((item) => {
-            const active = activeTab === item.key;
-            return (
-              <TouchableOpacity
-                key={item.key}
-                style={[styles.toolBtn, active && styles.toolBtnActive]}
-                onPress={() => setActiveTab(item.key)}
-              >
-                <Text style={[styles.toolText, active && styles.toolTextActive]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+          <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '700' }}>{t(language, 'menu')}</Text>
+        </TouchableOpacity>
+        <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '700' }}>
+          {t(language, activeTab)}
+        </Text>
+        <TouchableOpacity
+          onPress={() => setActiveTab('profile')}
+          style={{ padding: 6, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 8 }}
+        >
+          <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '700' }}>Profile</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.body}>{renderScreen()}</View>
-    </View>
+
+      {/* App Drawer Menu Modal */}
+      <Modal visible={menuOpen} animationType="fade" transparent>
+        <View style={{ flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View style={{ width: 270, backgroundColor: '#FFF', height: '100%', paddingTop: 44 }}>
+            <View style={{ padding: 16, backgroundColor: themeColor }}>
+              <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '800' }}>
+                {authUser.shopName}
+              </Text>
+              <Text style={{ color: '#E2E8F0', fontSize: 12, marginTop: 2 }}>
+                {authUser.ownerName} • {authUser.phone}
+              </Text>
+            </View>
+            <ScrollView style={{ flex: 1, paddingVertical: 8 }}>
+              {TOOLBAR_ITEMS.map((item) => {
+                const active = activeTab === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={{
+                      paddingVertical: 13,
+                      paddingHorizontal: 18,
+                      backgroundColor: active ? '#EFF6FF' : 'transparent',
+                      borderLeftWidth: active ? 4 : 0,
+                      borderLeftColor: themeColor,
+                    }}
+                    onPress={() => {
+                      setActiveTab(item.key);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: active ? '700' : '500',
+                        color: active ? themeColor : '#1E293B',
+                      }}
+                    >
+                      {t(language, item.key)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <TouchableOpacity
+              style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#FEF2F2' }}
+              onPress={() => {
+                setMenuOpen(false);
+                clearSavedSession();
+                setAuthUser(null);
+              }}
+            >
+              <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 15, textAlign: 'center' }}>
+                {t(language, 'logout')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => setMenuOpen(false)} />
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F4F6F9' },
+  root: { flex: 1, backgroundColor: '#0F172A' },
   topToolbar: {
     backgroundColor: '#0F172A',
-    paddingTop: 38,
-    paddingBottom: 8,
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) + 6 : 8,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#1E293B',
   },

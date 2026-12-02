@@ -38,6 +38,7 @@ export default function ProductsScreen() {
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
+  const [formScannerVisible, setFormScannerVisible] = useState(false);
   const [stickerProduct, setStickerProduct] = useState<Product | null>(null);
   const [printCopies, setPrintCopies] = useState<number>(1);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -418,6 +419,15 @@ export default function ProductsScreen() {
                   onChangeText={setBarcode}
                 />
                 <TouchableOpacity
+                  style={[styles.generateBtn, { backgroundColor: '#0F172A' }]}
+                  onPress={() => {
+                    setModalVisible(false);
+                    setFormScannerVisible(true);
+                  }}
+                >
+                  <Text style={styles.generateBtnText}>Scan</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
                   style={styles.generateBtn}
                   onPress={() => setBarcode(generateUniqueBarcode())}
                 >
@@ -453,11 +463,25 @@ export default function ProductsScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Barcode Scanner Modal */}
+      {/* Barcode Scanner Modal (Search) */}
       <BarcodeScannerModal
         visible={scannerVisible}
         onClose={() => setScannerVisible(false)}
         onScanned={handleBarcodeScanned}
+      />
+
+      {/* Barcode Scanner Modal (Add/Edit Form) */}
+      <BarcodeScannerModal
+        visible={formScannerVisible}
+        onClose={() => {
+          setFormScannerVisible(false);
+          setModalVisible(true);
+        }}
+        onScanned={(code) => {
+          setBarcode(code);
+          setFormScannerVisible(false);
+          setModalVisible(true);
+        }}
       />
 
       {/* Barcode Sticker Preview Modal */}

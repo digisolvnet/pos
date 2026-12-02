@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import * as SQLite from 'expo-sqlite';
+import type * as SQLiteTypes from 'expo-sqlite';
 
 export interface Product {
   id: number;
@@ -33,10 +33,12 @@ function saveWebProducts(items: Product[]): void {
   }
 }
 
-let db: SQLite.SQLiteDatabase | null = null;
+let db: SQLiteTypes.SQLiteDatabase | null = null;
 
-export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+export async function getDatabase(): Promise<SQLiteTypes.SQLiteDatabase> {
   if (!db) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const SQLite = require('expo-sqlite') as typeof SQLiteTypes;
     db = await SQLite.openDatabaseAsync('dukaan.db');
     await db.execAsync(`
       PRAGMA journal_mode = WAL;
@@ -275,7 +277,7 @@ export async function savePrinterSettings(settings: PrinterSettings): Promise<vo
   );
 }
 
-export type PaymentMode = 'cash' | 'upi' | 'card' | 'split';
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'split' | 'udhaar';
 export type BillType = 'invoice' | 'estimate';
 
 export interface BillItem {
@@ -628,12 +630,26 @@ export async function getCustomers(): Promise<CustomerRecord[]> {
   return [];
 }
 
-export async function addCustomer(name: string, phone: string): Promise<void> {
+export async function addCustomer(
+  name: string,
+  phone: string,
+  address: string = ''
+): Promise<void> {
   const all = await getCustomers();
+  const cleanName = name.trim();
+  const cleanPhone = phone.trim();
+  const exists = all.some(
+    (c) =>
+      (cleanPhone && c.phone === cleanPhone) ||
+      (!cleanPhone && c.name.toLowerCase() === cleanName.toLowerCase())
+  );
+  if (exists) return;
+
   const next: CustomerRecord = {
     id: all.length > 0 ? Math.max(...all.map((c) => c.id)) + 1 : 1,
-    name: name.trim(),
-    phone: phone.trim(),
+    name: cleanName,
+    phone: cleanPhone,
+    address: address.trim(),
     createdAt: new Date().toISOString(),
   };
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
@@ -750,5 +766,54 @@ export async function deleteWhatsAppOrder(id: number): Promise<void> {
   const all = await getWhatsAppOrders();
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
     localStorage.setItem(WEB_WA_ORDERS_KEY, JSON.stringify(all.filter((o) => o.id !== id)));
+  }
+}
+
+export interface UdhaarEntry {
+  id: number;
+  customerName: string;
+  customerPhone: string;
+  type: 'udhaar' | 'jama';
+  amount: number;
+  notes: string;
+  createdAt: string;
+}
+
+const WEB_UDHAAR_KEY = 'dukaan_udhaar_v1';
+
+export async function getUdhaarEntries(): Promise<UdhaarEntry[]> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const raw = localStorage.getItem(WEB_UDHAAR_KEY);
+    return raw ? (JSON.parse(raw) as UdhaarEntry[]) : [];
+  }
+  return [];
+}
+
+export async function addUdhaarEntry(
+  customerName: string,
+  customerPhone: string,
+  type: 'udhaar' | 'jama',
+  amount: number,
+  notes: string = ''
+): Promise<void> {
+  const all = await getUdhaarEntries();
+  const next: UdhaarEntry = {
+    id: all.length > 0 ? Math.max(...all.map((u) => u.id)) + 1 : 1,
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    type,
+    amount,
+    notes: notes.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    localStorage.setItem(WEB_UDHAAR_KEY, JSON.stringify([next, ...all]));
+  }
+}
+
+export async function deleteUdhaarEntry(id: number): Promise<void> {
+  const all = await getUdhaarEntries();
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    localStorage.setItem(WEB_UDHAAR_KEY, JSON.stringify(all.filter((u) => u.id !== id)));
   }
 }
