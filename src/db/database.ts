@@ -54,6 +54,38 @@ export async function getDatabase(): Promise<SQLiteTypes.SQLiteDatabase> {
         created_at TEXT DEFAULT (datetime('now', 'localtime')),
         updated_at TEXT DEFAULT (datetime('now', 'localtime'))
       );
+      CREATE TABLE IF NOT EXISTS customers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT DEFAULT '',
+        address TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE TABLE IF NOT EXISTS udhaar (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT DEFAULT '',
+        type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        notes TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE TABLE IF NOT EXISTS wa_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT DEFAULT '',
+        order_text TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE TABLE IF NOT EXISTS incoming_bills (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        supplier_name TEXT NOT NULL,
+        bill_number TEXT DEFAULT '',
+        amount REAL NOT NULL,
+        notes TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      );
     `);
   }
   return db;
@@ -627,7 +659,10 @@ export async function getCustomers(): Promise<CustomerRecord[]> {
     const raw = localStorage.getItem(WEB_CUSTOMERS_KEY);
     return raw ? (JSON.parse(raw) as CustomerRecord[]) : [];
   }
-  return [];
+  const database = await getDatabase();
+  return await database.getAllAsync<CustomerRecord>(
+    'SELECT id, name, phone, address, created_at as createdAt FROM customers ORDER BY id DESC'
+  );
 }
 
 export async function addCustomer(
@@ -645,33 +680,50 @@ export async function addCustomer(
   );
   if (exists) return;
 
-  const next: CustomerRecord = {
-    id: all.length > 0 ? Math.max(...all.map((c) => c.id)) + 1 : 1,
-    name: cleanName,
-    phone: cleanPhone,
-    address: address.trim(),
-    createdAt: new Date().toISOString(),
-  };
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const next: CustomerRecord = {
+      id: all.length > 0 ? Math.max(...all.map((c) => c.id)) + 1 : 1,
+      name: cleanName,
+      phone: cleanPhone,
+      address: address.trim(),
+      createdAt: new Date().toISOString(),
+    };
     localStorage.setItem(WEB_CUSTOMERS_KEY, JSON.stringify([next, ...all]));
+    return;
   }
+
+  const database = await getDatabase();
+  await database.runAsync(
+    'INSERT INTO customers (name, phone, address) VALUES (?, ?, ?)',
+    [cleanName, cleanPhone, address.trim()]
+  );
 }
 
 export async function updateCustomer(id: number, name: string, phone: string): Promise<void> {
-  const all = await getCustomers();
-  const updated = all.map((c) =>
-    c.id === id ? { ...c, name: name.trim(), phone: phone.trim() } : c
-  );
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getCustomers();
+    const updated = all.map((c) =>
+      c.id === id ? { ...c, name: name.trim(), phone: phone.trim() } : c
+    );
     localStorage.setItem(WEB_CUSTOMERS_KEY, JSON.stringify(updated));
+    return;
   }
+  const database = await getDatabase();
+  await database.runAsync('UPDATE customers SET name = ?, phone = ? WHERE id = ?', [
+    name.trim(),
+    phone.trim(),
+    id,
+  ]);
 }
 
 export async function deleteCustomer(id: number): Promise<void> {
-  const all = await getCustomers();
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getCustomers();
     localStorage.setItem(WEB_CUSTOMERS_KEY, JSON.stringify(all.filter((c) => c.id !== id)));
+    return;
   }
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM customers WHERE id = ?', [id]);
 }
 
 export async function getIncomingBills(): Promise<IncomingBill[]> {
@@ -786,7 +838,10 @@ export async function getUdhaarEntries(): Promise<UdhaarEntry[]> {
     const raw = localStorage.getItem(WEB_UDHAAR_KEY);
     return raw ? (JSON.parse(raw) as UdhaarEntry[]) : [];
   }
-  return [];
+  const database = await getDatabase();
+  return await database.getAllAsync<UdhaarEntry>(
+    'SELECT id, customer_name as customerName, customer_phone as customerPhone, type, amount, notes, created_at as createdAt FROM udhaar ORDER BY id DESC'
+  );
 }
 
 export async function addUdhaarEntry(
@@ -796,24 +851,33 @@ export async function addUdhaarEntry(
   amount: number,
   notes: string = ''
 ): Promise<void> {
-  const all = await getUdhaarEntries();
-  const next: UdhaarEntry = {
-    id: all.length > 0 ? Math.max(...all.map((u) => u.id)) + 1 : 1,
-    customerName: customerName.trim(),
-    customerPhone: customerPhone.trim(),
-    type,
-    amount,
-    notes: notes.trim(),
-    createdAt: new Date().toISOString(),
-  };
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getUdhaarEntries();
+    const next: UdhaarEntry = {
+      id: all.length > 0 ? Math.max(...all.map((u) => u.id)) + 1 : 1,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      type,
+      amount,
+      notes: notes.trim(),
+      createdAt: new Date().toISOString(),
+    };
     localStorage.setItem(WEB_UDHAAR_KEY, JSON.stringify([next, ...all]));
+    return;
   }
+  const database = await getDatabase();
+  await database.runAsync(
+    'INSERT INTO udhaar (customer_name, customer_phone, type, amount, notes) VALUES (?, ?, ?, ?, ?)',
+    [customerName.trim(), customerPhone.trim(), type, amount, notes.trim()]
+  );
 }
 
 export async function deleteUdhaarEntry(id: number): Promise<void> {
-  const all = await getUdhaarEntries();
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getUdhaarEntries();
     localStorage.setItem(WEB_UDHAAR_KEY, JSON.stringify(all.filter((u) => u.id !== id)));
+    return;
   }
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM udhaar WHERE id = ?', [id]);
 }
