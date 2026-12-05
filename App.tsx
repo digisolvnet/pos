@@ -20,6 +20,7 @@ import PrinterSettingsScreen from './src/screens/PrinterSettingsScreen';
 import WhatsAppOrdersScreen from './src/screens/WhatsAppOrdersScreen';
 import KhataBookScreen from './src/screens/KhataBookScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
+import BackupSyncScreen from './src/screens/BackupSyncScreen';
 import AuthScreen, { AuthUser, clearSavedSessionAsync, loadSavedSessionAsync } from './src/screens/AuthScreen';
 import { AppLanguage, LANGUAGE_LABELS, t } from './src/utils/i18n';
 import {
@@ -44,6 +45,7 @@ type TabKey =
   | 'incoming'
   | 'payments'
   | 'printer'
+  | 'backup'
   | 'profile';
 
 const THEME_COLORS = [
@@ -67,6 +69,7 @@ const TOOLBAR_ITEMS: { key: TabKey; label: string }[] = [
   { key: 'incoming', label: 'Bills Received' },
   { key: 'payments', label: 'Payment Settings' },
   { key: 'printer', label: 'Printer & Templates' },
+  { key: 'backup', label: 'Backup & Sync' },
   { key: 'profile', label: 'Profile & Theme' },
 ];
 
@@ -200,6 +203,8 @@ export default function App() {
         return <PaymentSettingsScreen />;
       case 'printer':
         return <PrinterSettingsScreen />;
+      case 'backup':
+        return <BackupSyncScreen />;
       case 'profile':
         return (
           <ScrollView style={{ flex: 1, backgroundColor: '#F4F6F9', padding: 16 }}>

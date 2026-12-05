@@ -279,7 +279,11 @@ export function InvoicesListScreen() {
                         return;
                       }
                     }
-                    await Print.printAsync({ html });
+                    try {
+                      await Print.printAsync({ html });
+                    } catch {
+                      // User cancelled print dialog
+                    }
                   }}
                 >
                   <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '700' }}>

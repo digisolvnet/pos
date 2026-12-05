@@ -28,6 +28,7 @@ import {
   PaymentMode,
   Product,
 } from '../db/database';
+import { loadSavedSessionAsync } from './AuthScreen';
 import BarcodeScannerModal from '../components/BarcodeScannerModal';
 
 const GST_RATES = [5, 12, 18];
@@ -171,6 +172,8 @@ export default function BillingScreen() {
 
   const handlePrintBill = async (bill: Bill) => {
     const settings = await getPrinterSettings();
+    const session = await loadSavedSessionAsync();
+    const shopTitle = session?.shopName || settings.shopName;
     const rowsHtml = bill.items
       .map(
         (i) =>
@@ -179,7 +182,7 @@ export default function BillingScreen() {
       .join('');
     const html = `
       <html><body style="font-family:sans-serif;max-width:300px;margin:10px auto;font-size:12px;">
-        <h3 style="text-align:center;margin:0;">${settings.shopName}</h3>
+        <h3 style="text-align:center;margin:0;">${shopTitle}</h3>
         <p style="text-align:center;margin:2px 0 8px;">${bill.billType === 'estimate' ? 'ESTIMATE / QUOTATION' : 'TAX INVOICE'} • ${bill.billNumber}</p>
         ${bill.customerName ? `<p style="margin:2px 0;">Customer: ${bill.customerName}</p>` : ''}
         <hr/>
@@ -206,7 +209,11 @@ export default function BillingScreen() {
         return;
       }
     }
-    await Print.printAsync({ html });
+    try {
+      await Print.printAsync({ html });
+    } catch {
+      // User cancelled print dialog
+    }
   };
 
   return (
@@ -362,9 +369,17 @@ export default function BillingScreen() {
           ))
         )}
 
-        {/* Discount, GST, Customer */}
+        {/* Discount, GST, Payment */}
         {cart.length > 0 && (
           <View style={styles.summaryCard}>
+            <Text style={styles.smallLabel}>Discount (₹)</Text>
+            <TextInput
+              style={styles.smallInput}
+              placeholder="0"
+              keyboardType="numeric"
+              value={discount}
+              onChangeText={setDiscount}
+            />
             <View style={styles.rowGap}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.smallLabel}>Discount (₹)</Text>
@@ -474,6 +489,11 @@ export default function BillingScreen() {
 
             <View style={styles.totalsBox}>
               <Text style={styles.totalLine}>Subtotal: ₹{subtotal.toFixed(2)}</Text>
+              {discountNum > 0 && (
+                <Text style={[styles.totalLine, { color: '#DC2626' }]}>
+                  Discount: -₹{discountNum.toFixed(2)}
+                </Text>
+              )}
               {gstAmount > 0 && (
                 <Text style={styles.totalLine}>
                   GST ({effectiveGstRate}%): ₹{gstAmount.toFixed(2)} (CGST ₹{(gstAmount / 2).toFixed(2)} + SGST ₹{(gstAmount / 2).toFixed(2)})

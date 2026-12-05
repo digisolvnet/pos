@@ -80,7 +80,11 @@ export default function ReportsScreen() {
         return;
       }
     }
-    await Print.printAsync({ html });
+    try {
+      await Print.printAsync({ html });
+    } catch {
+      // User cancelled print dialog
+    }
   };
 
   return (

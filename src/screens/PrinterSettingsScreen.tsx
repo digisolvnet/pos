@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Print from 'expo-print';
 import {
   DEFAULT_PRINTER_SETTINGS,
   getPrinterSettings,
@@ -18,6 +21,8 @@ import BarcodeView from '../components/BarcodeView';
 export default function PrinterSettingsScreen() {
   const [settings, setSettings] = useState<PrinterSettings>(DEFAULT_PRINTER_SETTINGS);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [connMode, setConnMode] = useState<'Bluetooth' | 'USB' | 'WiFi'>('Bluetooth');
+  const [autoPrint, setAutoPrint] = useState(false);
 
   useEffect(() => {
     getPrinterSettings().then(setSettings);
@@ -227,6 +232,63 @@ export default function PrinterSettingsScreen() {
           )}
           <BarcodeView value="2001234567890" width={200} height={50} />
         </View>
+
+        <Text style={styles.label}>Connection Mode (Internal Setup)</Text>
+        <View style={styles.chipRow}>
+          {(['Bluetooth', 'USB', 'WiFi'] as const).map((mode) => (
+            <TouchableOpacity
+              key={mode}
+              style={[styles.chip, connMode === mode && styles.chipActive]}
+              onPress={() => setConnMode(mode)}
+            >
+              <Text style={[styles.chipText, connMode === mode && styles.chipTextActive]}>
+                {mode}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            backgroundColor: '#FFF',
+            padding: 12,
+            borderRadius: 10,
+            marginTop: 14,
+            borderWidth: 1,
+            borderColor: '#CBD5E1',
+          }}
+        >
+          <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>
+            Auto-Print on Bill Complete
+          </Text>
+          <Switch value={autoPrint} onValueChange={setAutoPrint} />
+        </View>
+
+        <TouchableOpacity
+          style={[styles.saveBtn, { backgroundColor: '#1E3A8A', marginTop: 14 }]}
+          onPress={async () => {
+            const html = `<html><body style="font-family:sans-serif;text-align:center;padding:16px;"><h3>${settings.shopName}</h3><p>Printer Test OK (${connMode} • ${settings.printerType})</p></body></html>`;
+            if (Platform.OS === 'web' && typeof window !== 'undefined') {
+              const w = window.open('', '_blank', 'width=360,height=300');
+              if (w) {
+                w.document.write(html);
+                w.document.close();
+                w.print();
+                return;
+              }
+            }
+            try {
+              await Print.printAsync({ html });
+            } catch {
+              // cancelled
+            }
+          }}
+        >
+          <Text style={styles.saveBtnText}>Test Print</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
           <Text style={styles.saveBtnText}>Settings Save Karein</Text>

@@ -524,7 +524,11 @@ export default function ProductsScreen() {
                       return;
                     }
                   }
-                  await Print.printAsync({ html });
+                  try {
+                    await Print.printAsync({ html });
+                  } catch {
+                    // User cancelled print dialog
+                  }
                 }}
               >
                 <Text style={styles.stickerCloseText}>
