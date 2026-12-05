@@ -21,11 +21,14 @@ import {
   BillType,
   createBill,
   CustomerRecord,
+  DEFAULT_PAYMENT_SETTINGS,
   getCustomers,
+  getPaymentSettings,
   getPrinterSettings,
   getProductByBarcode,
   getProducts,
   PaymentMode,
+  PaymentSettings,
   Product,
 } from '../db/database';
 import { loadSavedSessionAsync } from './AuthScreen';
@@ -44,6 +47,7 @@ export default function BillingScreen() {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
   const [splitCash, setSplitCash] = useState('');
   const [upiId, setUpiId] = useState('dukaan@upi');
+  const [paySettings, setPaySettings] = useState<PaymentSettings>(DEFAULT_PAYMENT_SETTINGS);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
@@ -60,6 +64,10 @@ export default function BillingScreen() {
   useEffect(() => {
     loadProducts();
     getCustomers().then(setAllCustomers);
+    getPaymentSettings().then((ps) => {
+      setPaySettings(ps);
+      if (ps.upiId) setUpiId(ps.upiId);
+    });
   }, [loadProducts]);
 
   const addToCart = (product: Product) => {
@@ -177,14 +185,17 @@ export default function BillingScreen() {
     const rowsHtml = bill.items
       .map(
         (i) =>
-          `<tr><td>${i.name}</td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">₹${(i.price * i.qty).toFixed(2)}</td></tr>`
+          `<tr><td>${i.name}<br/><span style="font-size:10px;color:#555;">₹${i.price.toFixed(2)}/${i.unit}</span></td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">₹${(i.price * i.qty).toFixed(2)}</td></tr>`
       )
       .join('');
+    const dateStr = new Date(bill.createdAt).toLocaleString();
     const html = `
       <html><body style="font-family:sans-serif;max-width:300px;margin:10px auto;font-size:12px;">
         <h3 style="text-align:center;margin:0;">${shopTitle}</h3>
-        <p style="text-align:center;margin:2px 0 8px;">${bill.billType === 'estimate' ? 'ESTIMATE / QUOTATION' : 'TAX INVOICE'} • ${bill.billNumber}</p>
+        <p style="text-align:center;margin:2px 0;">${bill.billType === 'estimate' ? 'ESTIMATE / QUOTATION' : 'TAX INVOICE'} • ${bill.billNumber}</p>
+        <p style="text-align:center;font-size:10px;color:#555;margin:0 0 8px;">${dateStr}</p>
         ${bill.customerName ? `<p style="margin:2px 0;">Customer: ${bill.customerName}</p>` : ''}
+        ${bill.customerPhone ? `<p style="margin:2px 0;">Phone: ${bill.customerPhone}</p>` : ''}
         <hr/>
         <table style="width:100%;border-collapse:collapse;">
           <thead><tr><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Amt</th></tr></thead>
@@ -195,7 +206,7 @@ export default function BillingScreen() {
         ${bill.discount > 0 ? `<p style="display:flex;justify-content:space-between;margin:2px 0;"><span>Discount:</span><span>-₹${bill.discount.toFixed(2)}</span></p>` : ''}
         ${bill.gstAmount > 0 ? `<p style="display:flex;justify-content:space-between;margin:2px 0;"><span>GST (${bill.gstRate}%):</span><span>₹${bill.gstAmount.toFixed(2)}</span></p>` : ''}
         <h3 style="display:flex;justify-content:space-between;margin:6px 0;"><span>Total:</span><span>₹${bill.total.toFixed(2)}</span></h3>
-        <p style="margin:2px 0;">Payment: ${bill.paymentMode.toUpperCase()}</p>
+        <p style="margin:2px 0;">Payment: ${bill.paymentMode.toUpperCase()}${bill.paymentMode === 'split' ? ` (Cash: ₹${bill.cashAmount.toFixed(2)}, UPI: ₹${bill.upiAmount.toFixed(2)})` : ''}</p>
         <p style="text-align:center;margin-top:12px;">Thank You! Visit Again</p>
       </body></html>
     `;
@@ -372,14 +383,6 @@ export default function BillingScreen() {
         {/* Discount, GST, Payment */}
         {cart.length > 0 && (
           <View style={styles.summaryCard}>
-            <Text style={styles.smallLabel}>Discount (₹)</Text>
-            <TextInput
-              style={styles.smallInput}
-              placeholder="0"
-              keyboardType="numeric"
-              value={discount}
-              onChangeText={setDiscount}
-            />
             <View style={styles.rowGap}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.smallLabel}>Discount (₹)</Text>
@@ -433,7 +436,15 @@ export default function BillingScreen() {
 
             <Text style={styles.smallLabel}>Payment Mode</Text>
             <View style={styles.chipRow}>
-              {(['cash', 'upi', 'card', 'split', 'udhaar'] as PaymentMode[]).map((m) => (
+              {(
+                [
+                  paySettings.enableCash && 'cash',
+                  paySettings.enableUpi && 'upi',
+                  paySettings.enableCard && 'card',
+                  paySettings.enableSplit && 'split',
+                  'udhaar',
+                ].filter(Boolean) as PaymentMode[]
+              ).map((m) => (
                 <TouchableOpacity
                   key={m}
                   style={[styles.chip, paymentMode === m && styles.chipActive]}

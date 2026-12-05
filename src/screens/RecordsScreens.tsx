@@ -26,6 +26,7 @@ import {
   deleteBill,
   deleteCustomer,
   deleteIncomingBill,
+  deleteReturnInvoice,
   getAdminLicense,
   getBills,
   getCustomers,
@@ -49,6 +50,10 @@ export function InvoicesListScreen() {
   const [returns, setReturns] = useState<ReturnInvoice[]>([]);
   const [viewMode, setViewMode] = useState<'invoices' | 'returns'>('invoices');
   const [returnTarget, setReturnTarget] = useState<Bill | null>(null);
+  const [viewTarget, setViewTarget] = useState<Bill | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
   const [refundMode, setRefundMode] = useState<'cash' | 'upi'>('cash');
   const [reason, setReason] = useState('');
@@ -151,19 +156,102 @@ export function InvoicesListScreen() {
               Returns ({returns.length})
             </Text>
           </TouchableOpacity>
+          {viewMode === 'invoices' && (
+            <TouchableOpacity
+              style={[
+                styles.addBtn,
+                {
+                  paddingVertical: 6,
+                  backgroundColor: selectMode ? '#DC2626' : '#0F172A',
+                },
+              ]}
+              onPress={() => {
+                setSelectMode(!selectMode);
+                setSelectedIds([]);
+              }}
+            >
+              <Text style={{ fontWeight: '700', fontSize: 12, color: '#FFF' }}>
+                {selectMode ? 'Cancel' : 'Clear'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
+        {selectMode && selectedIds.length > 0 && (
+          <TouchableOpacity
+            style={{
+              marginTop: 8,
+              backgroundColor: '#DC2626',
+              paddingVertical: 8,
+              borderRadius: 8,
+              alignItems: 'center',
+            }}
+            onPress={async () => {
+              for (const id of selectedIds) {
+                await deleteBill(id);
+              }
+              setSelectedIds([]);
+              setSelectMode(false);
+              loadAll();
+            }}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>
+              Delete Selected ({selectedIds.length})
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={{ paddingHorizontal: 12, paddingTop: 10 }}>
+        <TextInput
+          style={styles.input}
+          placeholder="Search by Invoice #, Customer Name, ya Phone..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
       </View>
 
       {viewMode === 'invoices' ? (
         <FlatList
-          data={bills}
+          data={bills.filter((b) => {
+            const q = searchQuery.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              b.billNumber.toLowerCase().includes(q) ||
+              (b.customerName && b.customerName.toLowerCase().includes(q)) ||
+              (b.customerPhone && b.customerPhone.toLowerCase().includes(q))
+            );
+          })}
           keyExtractor={(b) => String(b.id)}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
             <Text style={styles.empty}>Abhi koi invoice nahi bana hai.</Text>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const isSelected = selectedIds.includes(item.id);
+            return (
             <View style={styles.card}>
+              {selectMode && (
+                <TouchableOpacity
+                  onPress={() =>
+                    setSelectedIds((prev) =>
+                      isSelected ? prev.filter((x) => x !== item.id) : [...prev, item.id]
+                    )
+                  }
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 4,
+                    borderWidth: 2,
+                    borderColor: isSelected ? '#1E3A8A' : '#94A3B8',
+                    backgroundColor: isSelected ? '#1E3A8A' : '#FFF',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    marginRight: 10,
+                  }}
+                >
+                  {isSelected && <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '700' }}>✓</Text>}
+                </TouchableOpacity>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>
                   {item.billNumber} •{' '}
@@ -176,7 +264,20 @@ export function InvoicesListScreen() {
               </View>
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Text style={styles.amount}>₹{item.total.toFixed(2)}</Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: '#EFF6FF',
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: 6,
+                    }}
+                    onPress={() => setViewTarget(item)}
+                  >
+                    <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '700' }}>
+                      View
+                    </Text>
+                  </TouchableOpacity>
                   {item.billType === 'invoice' && (
                     <TouchableOpacity
                       style={{
@@ -211,7 +312,8 @@ export function InvoicesListScreen() {
                 </View>
               </View>
             </View>
-          )}
+            );
+          }}
         />
       ) : (
         <FlatList
@@ -221,8 +323,32 @@ export function InvoicesListScreen() {
           ListEmptyComponent={
             <Text style={styles.empty}>Abhi koi return invoice nahi hai.</Text>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const isSelected = selectedIds.includes(item.id);
+            return (
             <View style={styles.card}>
+              {selectMode && (
+                <TouchableOpacity
+                  onPress={() =>
+                    setSelectedIds((prev) =>
+                      isSelected ? prev.filter((x) => x !== item.id) : [...prev, item.id]
+                    )
+                  }
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 4,
+                    borderWidth: 2,
+                    borderColor: isSelected ? '#1E3A8A' : '#94A3B8',
+                    backgroundColor: isSelected ? '#1E3A8A' : '#FFF',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    marginRight: 10,
+                  }}
+                >
+                  {isSelected && <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '700' }}>✓</Text>}
+                </TouchableOpacity>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>
                   {item.returnNumber} (Ref: {item.originalBillNumber})
@@ -290,11 +416,191 @@ export function InvoicesListScreen() {
                     Print
                   </Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: '#F1F5F9',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                  }}
+                  onPress={async () => {
+                    await deleteReturnInvoice(item.id);
+                    loadAll();
+                  }}
+                >
+                  <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '700' }}>
+                    Delete
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
-          )}
+            );
+          }}
         />
       )}
+
+      {/* View Invoice Modal */}
+      <Modal visible={!!viewTarget} animationType="fade" transparent>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.55)',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: '#FFF',
+              borderRadius: 16,
+              padding: 20,
+              maxHeight: '85%',
+              maxWidth: 360,
+              width: '100%',
+              alignSelf: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
+              Dukaan Store
+            </Text>
+            <Text style={{ fontSize: 12, color: '#334155', textAlign: 'center', marginTop: 2 }}>
+              {viewTarget?.billType === 'estimate' ? 'ESTIMATE / QUOTATION' : 'TAX INVOICE'} • {viewTarget?.billNumber}
+            </Text>
+            <Text style={{ fontSize: 11, color: '#64748B', textAlign: 'center', marginTop: 2, marginBottom: 8 }}>
+              {viewTarget ? new Date(viewTarget.createdAt).toLocaleString() : ''}
+            </Text>
+            {viewTarget?.customerName ? (
+              <Text style={{ fontSize: 12, color: '#0F172A' }}>
+                Customer: {viewTarget.customerName}
+              </Text>
+            ) : null}
+            {viewTarget?.customerPhone ? (
+              <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 6 }}>
+                Phone: {viewTarget.customerPhone}
+              </Text>
+            ) : null}
+
+            <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#94A3B8', paddingVertical: 6, marginTop: 6 }}>
+              <Text style={{ flex: 1, fontWeight: '700', fontSize: 12 }}>Item</Text>
+              <Text style={{ width: 40, fontWeight: '700', fontSize: 12, textAlign: 'center' }}>Qty</Text>
+              <Text style={{ width: 70, fontWeight: '700', fontSize: 12, textAlign: 'right' }}>Amt</Text>
+            </View>
+
+            <ScrollView style={{ maxHeight: 220 }}>
+              {viewTarget?.items.map((i) => (
+                <View
+                  key={i.productId}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 6,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#E2E8F0',
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, color: '#0F172A' }}>{i.name}</Text>
+                    <Text style={{ fontSize: 10, color: '#64748B' }}>₹{i.price.toFixed(2)}/{i.unit}</Text>
+                  </View>
+                  <Text style={{ width: 40, fontSize: 13, textAlign: 'center' }}>{i.qty}</Text>
+                  <Text style={{ width: 70, fontWeight: '700', fontSize: 13, textAlign: 'right' }}>
+                    ₹{(i.price * i.qty).toFixed(2)}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={{ borderTopWidth: 1, borderTopColor: '#94A3B8', paddingTop: 8, marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 12, color: '#475569' }}>Subtotal:</Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>₹{viewTarget?.subtotal.toFixed(2)}</Text>
+              </View>
+              {(viewTarget?.discount || 0) > 0 && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, color: '#DC2626' }}>Discount:</Text>
+                  <Text style={{ fontSize: 12, color: '#DC2626' }}>-₹{viewTarget?.discount.toFixed(2)}</Text>
+                </View>
+              )}
+              {(viewTarget?.gstAmount || 0) > 0 && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>GST ({viewTarget?.gstRate}%):</Text>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>₹{viewTarget?.gstAmount.toFixed(2)}</Text>
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>Total:</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>₹{viewTarget?.total.toFixed(2)}</Text>
+              </View>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+                Payment: {viewTarget?.paymentMode.toUpperCase()}
+              </Text>
+              <Text style={{ fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 10 }}>
+                Thank You! Visit Again
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity
+                style={[styles.saveBtn, { flex: 1, marginTop: 0, backgroundColor: '#1E3A8A' }]}
+                onPress={async () => {
+                  if (!viewTarget) return;
+                  const settings = await getPrinterSettings();
+                  const rowsHtml = viewTarget.items
+                    .map(
+                      (i) =>
+                        `<tr><td>${i.name}<br/><span style="font-size:10px;color:#555;">₹${i.price.toFixed(2)}/${i.unit}</span></td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">₹${(i.price * i.qty).toFixed(2)}</td></tr>`
+                    )
+                    .join('');
+                  const html = `
+                    <html><body style="font-family:sans-serif;max-width:300px;margin:10px auto;font-size:12px;">
+                      <h3 style="text-align:center;margin:0;">${settings.shopName}</h3>
+                      <p style="text-align:center;margin:2px 0;">${viewTarget.billType === 'estimate' ? 'ESTIMATE / QUOTATION' : 'TAX INVOICE'} • ${viewTarget.billNumber}</p>
+                      <p style="text-align:center;font-size:10px;color:#555;margin:0 0 8px;">${new Date(viewTarget.createdAt).toLocaleString()}</p>
+                      ${viewTarget.customerName ? `<p style="margin:2px 0;">Customer: ${viewTarget.customerName}</p>` : ''}
+                      ${viewTarget.customerPhone ? `<p style="margin:2px 0;">Phone: ${viewTarget.customerPhone}</p>` : ''}
+                      <hr/>
+                      <table style="width:100%;border-collapse:collapse;">
+                        <thead><tr><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Amt</th></tr></thead>
+                        <tbody>${rowsHtml}</tbody>
+                      </table>
+                      <hr/>
+                      <p style="display:flex;justify-content:space-between;margin:2px 0;"><span>Subtotal:</span><span>₹${viewTarget.subtotal.toFixed(2)}</span></p>
+                      ${viewTarget.discount > 0 ? `<p style="display:flex;justify-content:space-between;margin:2px 0;"><span>Discount:</span><span>-₹${viewTarget.discount.toFixed(2)}</span></p>` : ''}
+                      ${viewTarget.gstAmount > 0 ? `<p style="display:flex;justify-content:space-between;margin:2px 0;"><span>GST (${viewTarget.gstRate}%):</span><span>₹${viewTarget.gstAmount.toFixed(2)}</span></p>` : ''}
+                      <h3 style="display:flex;justify-content:space-between;margin:6px 0;"><span>Total:</span><span>₹${viewTarget.total.toFixed(2)}</span></h3>
+                      <p style="margin:2px 0;">Payment: ${viewTarget.paymentMode.toUpperCase()}</p>
+                      <p style="text-align:center;margin-top:12px;">Thank You! Visit Again</p>
+                    </body></html>
+                  `;
+                  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                    const w = window.open('', '_blank', 'width=400,height=600');
+                    if (w) {
+                      w.document.write(html);
+                      w.document.close();
+                      w.focus();
+                      w.print();
+                      return;
+                    }
+                  }
+                  try {
+                    await Print.printAsync({ html });
+                  } catch {
+                    // cancelled
+                  }
+                }}
+              >
+                <Text style={styles.saveBtnText}>Reprint</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { flex: 1, marginTop: 0, backgroundColor: '#64748B' }]}
+                onPress={() => setViewTarget(null)}
+              >
+                <Text style={styles.saveBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Return & Refund Modal */}
       <Modal visible={!!returnTarget} animationType="slide" transparent>

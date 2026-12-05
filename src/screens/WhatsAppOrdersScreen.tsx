@@ -11,10 +11,14 @@ import {
 } from 'react-native';
 import {
   addWhatsAppOrder,
+  DEFAULT_WA_CRM_CONFIG,
   deleteWhatsAppOrder,
   getPaymentSettings,
+  getWhatsAppCrmConfig,
   getWhatsAppOrders,
   markWhatsAppOrderBilled,
+  saveWhatsAppCrmConfig,
+  WhatsAppCrmConfig,
   WhatsAppOrder,
 } from '../db/database';
 
@@ -23,10 +27,15 @@ export default function WhatsAppOrdersScreen() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [orderText, setOrderText] = useState('');
+  const [crmConfig, setCrmConfig] = useState<WhatsAppCrmConfig>(DEFAULT_WA_CRM_CONFIG);
+  const [waTab, setWaTab] = useState<'inbox' | 'flows' | 'setup'>('inbox');
+  const [sentLog, setSentLog] = useState<{ id: number; to: string; msg: string; time: string }[]>([]);
+  const [crmStatus, setCrmStatus] = useState('');
 
   const load = () => getWhatsAppOrders().then(setOrders);
   useEffect(() => {
     load();
+    getWhatsAppCrmConfig().then(setCrmConfig);
   }, []);
 
   const handleAdd = async () => {
@@ -56,6 +65,28 @@ export default function WhatsAppOrdersScreen() {
     } else {
       msg = `Namaste ${o.customerName}, ummeed hai aapko hamara saman pasand aaya hoga! Koi return, exchange ya feedback ho toh zaroor batayein. Dhanyavad!`;
     }
+    if (crmConfig.enabled && crmConfig.apiUrl.trim() && cleanPhone) {
+      try {
+        const res = await fetch(`${crmConfig.apiUrl.trim().replace(/\/$/, '')}/send-message`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(crmConfig.apiKey ? { Authorization: `Bearer ${crmConfig.apiKey.trim()}` } : {}),
+          },
+          body: JSON.stringify({ phone: cleanPhone, message: msg }),
+        });
+        if (res.ok) {
+          setCrmStatus(`CRM se message bhej diya gaya (${o.customerName})`);
+          return;
+        }
+      } catch {
+        // fallback to wa.me
+      }
+    }
+    setSentLog((prev) => [
+      { id: Date.now(), to: o.customerName, msg, time: new Date().toLocaleTimeString() },
+      ...prev,
+    ]);
     const url = cleanPhone
       ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -71,9 +102,89 @@ export default function WhatsAppOrdersScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>WhatsApp Orders ({orders.length})</Text>
-        <Text style={styles.headerSub}>WhatsApp se aaye orders collect & track karein</Text>
+        <Text style={styles.headerTitle}>WhatsApp Inbox & Automation</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          {(
+            [
+              ['inbox', `Inbox (${orders.length})`],
+              ['flows', 'Automation Flows'],
+              ['setup', 'Meta API Setup'],
+            ] as const
+          ).map(([k, lbl]) => (
+            <TouchableOpacity
+              key={k}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 8,
+                backgroundColor: waTab === k ? '#FFF' : '#1E40AF',
+              }}
+              onPress={() => setWaTab(k)}
+            >
+              <Text style={{ fontWeight: '700', fontSize: 12, color: waTab === k ? '#1E3A8A' : '#BFDBFE' }}>
+                {lbl}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
+
+      {waTab === 'setup' && (
+        <View style={[styles.formCard, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+          <Text style={{ fontWeight: '700', color: '#1E3A8A', marginBottom: 6 }}>
+            One-Time Meta WhatsApp API Setup
+          </Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Meta Phone Number ID / CRM URL"
+            autoCapitalize="none"
+            value={crmConfig.apiUrl}
+            onChangeText={(apiUrl) => setCrmConfig({ ...crmConfig, apiUrl })}
+          />
+          <TextInput
+            style={[styles.input, { marginTop: 6 }]}
+            placeholder="Permanent Access Token / API Key"
+            autoCapitalize="none"
+            value={crmConfig.apiKey}
+            onChangeText={(apiKey) => setCrmConfig({ ...crmConfig, apiKey })}
+          />
+          <TouchableOpacity
+            style={[styles.addBtn, { backgroundColor: '#1E3A8A' }]}
+            onPress={async () => {
+              const updated = { ...crmConfig, enabled: !!crmConfig.apiUrl.trim() };
+              await saveWhatsAppCrmConfig(updated);
+              setCrmConfig(updated);
+              setCrmStatus('One-Time Meta API Setup save ho gaya!');
+            }}
+          >
+            <Text style={styles.addBtnText}>Save One-Time Setup</Text>
+          </TouchableOpacity>
+          {crmStatus ? (
+            <Text style={{ fontSize: 12, color: '#166534', fontWeight: '700', marginTop: 6 }}>
+              {crmStatus}
+            </Text>
+          ) : null}
+        </View>
+      )}
+
+      {waTab === 'flows' && (
+        <View style={styles.formCard}>
+          <Text style={{ fontWeight: '700', color: '#0F172A', marginBottom: 8 }}>
+            WhatsApp Automation Flows (Active)
+          </Text>
+          {[
+            '1. Welcome: "Welcome! Aapko kya order karna hai?"',
+            '2. Order+Amt: "Aapne order kiya hai [items], total ₹..."',
+            '3. Pay QR: "Ab aap payment is UPI ID / QR par kar do"',
+            '4. Placed: "Aapka order aaj 10 baje se pehle mil jayega!"',
+            '5. After-Sale: "Koi return, exchange ya feedback ho toh batayein"',
+          ].map((f) => (
+            <Text key={f} style={{ fontSize: 13, color: '#334155', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+              {f}
+            </Text>
+          ))}
+        </View>
+      )}
 
       <View style={styles.formCard}>
         <View style={styles.row}>
@@ -107,6 +218,14 @@ export default function WhatsAppOrdersScreen() {
         </TouchableOpacity>
       </View>
 
+      {waTab === 'inbox' && sentLog.length > 0 && (
+        <View style={{ paddingHorizontal: 12, marginBottom: 6 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+            Recent Sent: {sentLog[0].to} ({sentLog[0].time})
+          </Text>
+        </View>
+      )}
+      {waTab === 'inbox' && (
       <FlatList
         data={orders}
         keyExtractor={(o) => String(o.id)}
@@ -184,6 +303,7 @@ export default function WhatsAppOrdersScreen() {
           </View>
         )}
       />
+      )}
     </View>
   );
 }

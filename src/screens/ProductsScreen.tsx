@@ -40,6 +40,7 @@ export default function ProductsScreen() {
   const [scannerVisible, setScannerVisible] = useState(false);
   const [formScannerVisible, setFormScannerVisible] = useState(false);
   const [stickerProduct, setStickerProduct] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [printCopies, setPrintCopies] = useState<number>(1);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
@@ -130,21 +131,7 @@ export default function ProductsScreen() {
   };
 
   const handleDelete = (item: Product) => {
-    Alert.alert(
-      'Product Delete Karein?',
-      `Kya aap "${item.name}" ko list se hatana chahte hain?`,
-      [
-        { text: 'Nahi', style: 'cancel' },
-        {
-          text: 'Haan, Delete',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteProduct(item.id);
-            await loadProducts();
-          },
-        },
-      ]
-    );
+    setDeleteTarget(item);
   };
 
   const handleQuickStock = async (id: number, delta: number) => {
@@ -250,7 +237,7 @@ export default function ProductsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Dukaan Inventory</Text>
         <Text style={styles.headerSubtitle}>
-          Step 2: Inventory + Barcode Scan & Generate
+          Manage Products, Stock & Barcodes
         </Text>
       </View>
 
@@ -600,6 +587,37 @@ export default function ProductsScreen() {
             >
               <Text style={styles.stickerCloseText}>Close</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal visible={!!deleteTarget} animationType="fade" transparent>
+        <View style={styles.stickerOverlay}>
+          <View style={styles.stickerCard}>
+            <Text style={styles.stickerTitle}>Product Delete Karein?</Text>
+            <Text style={{ fontSize: 14, color: '#475569', textAlign: 'center', marginTop: 8, marginBottom: 16 }}>
+              Kya aap "{deleteTarget?.name}" ko list se hatana chahte hain?
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
+              <TouchableOpacity
+                style={[styles.stickerCloseBtn, { flex: 1, marginTop: 0, backgroundColor: '#64748B', alignItems: 'center' }]}
+                onPress={() => setDeleteTarget(null)}
+              >
+                <Text style={styles.stickerCloseText}>Nahi</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.stickerCloseBtn, { flex: 1, marginTop: 0, backgroundColor: '#DC2626', alignItems: 'center' }]}
+                onPress={async () => {
+                  if (!deleteTarget) return;
+                  await deleteProduct(deleteTarget.id);
+                  setDeleteTarget(null);
+                  await loadProducts();
+                }}
+              >
+                <Text style={styles.stickerCloseText}>Haan, Delete</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

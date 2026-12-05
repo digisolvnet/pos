@@ -21,6 +21,8 @@ import WhatsAppOrdersScreen from './src/screens/WhatsAppOrdersScreen';
 import KhataBookScreen from './src/screens/KhataBookScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import BackupSyncScreen from './src/screens/BackupSyncScreen';
+import SecurityAuditScreen from './src/screens/SecurityAuditScreen';
+import DaybookExpensesScreen from './src/screens/DaybookExpensesScreen';
 import AuthScreen, { AuthUser, clearSavedSessionAsync, loadSavedSessionAsync } from './src/screens/AuthScreen';
 import { AppLanguage, LANGUAGE_LABELS, t } from './src/utils/i18n';
 import {
@@ -41,11 +43,13 @@ type TabKey =
   | 'customers'
   | 'khata'
   | 'reports'
+  | 'expenses'
   | 'wa_orders'
   | 'incoming'
   | 'payments'
   | 'printer'
   | 'backup'
+  | 'security'
   | 'profile';
 
 const THEME_COLORS = [
@@ -65,11 +69,13 @@ const TOOLBAR_ITEMS: { key: TabKey; label: string }[] = [
   { key: 'customers', label: 'Customers' },
   { key: 'khata', label: 'Udhaar / Khata' },
   { key: 'reports', label: 'Daily Reports' },
+  { key: 'expenses', label: 'Daybook & Expenses' },
   { key: 'wa_orders', label: 'WA Orders' },
   { key: 'incoming', label: 'Bills Received' },
   { key: 'payments', label: 'Payment Settings' },
   { key: 'printer', label: 'Printer & Templates' },
   { key: 'backup', label: 'Backup & Sync' },
+  { key: 'security', label: 'Security & Audit' },
   { key: 'profile', label: 'Profile & Theme' },
 ];
 
@@ -195,6 +201,8 @@ export default function App() {
         return <KhataBookScreen />;
       case 'reports':
         return <ReportsScreen />;
+      case 'expenses':
+        return <DaybookExpensesScreen />;
       case 'wa_orders':
         return <WhatsAppOrdersScreen />;
       case 'incoming':
@@ -205,6 +213,8 @@ export default function App() {
         return <PrinterSettingsScreen />;
       case 'backup':
         return <BackupSyncScreen />;
+      case 'security':
+        return <SecurityAuditScreen />;
       case 'profile':
         return (
           <ScrollView style={{ flex: 1, backgroundColor: '#F4F6F9', padding: 16 }}>

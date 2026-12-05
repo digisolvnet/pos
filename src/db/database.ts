@@ -604,6 +604,16 @@ export async function createReturnInvoice(input: {
   };
 }
 
+export async function deleteReturnInvoice(id: number): Promise<void> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getReturns();
+    localStorage.setItem(WEB_RETURNS_KEY, JSON.stringify(all.filter((r) => r.id !== id)));
+    return;
+  }
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM returns WHERE id = ?', [id]);
+}
+
 export interface CustomerRecord {
   id: number;
   name: string;
@@ -631,13 +641,35 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
     const raw = localStorage.getItem(WEB_PAYMENT_KEY);
     return raw ? { ...DEFAULT_PAYMENT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_PAYMENT_SETTINGS;
   }
-  return DEFAULT_PAYMENT_SETTINGS;
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);'
+  );
+  const row = await database.getFirstAsync<{ value: string }>(
+    'SELECT value FROM app_settings WHERE key = ?',
+    ['payment_settings']
+  );
+  if (!row) return DEFAULT_PAYMENT_SETTINGS;
+  try {
+    return { ...DEFAULT_PAYMENT_SETTINGS, ...JSON.parse(row.value) };
+  } catch {
+    return DEFAULT_PAYMENT_SETTINGS;
+  }
 }
 
 export async function savePaymentSettings(s: PaymentSettings): Promise<void> {
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
     localStorage.setItem(WEB_PAYMENT_KEY, JSON.stringify(s));
+    return;
   }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);'
+  );
+  await database.runAsync(
+    'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
+    ['payment_settings', JSON.stringify(s)]
+  );
 }
 
 export async function getAdminLicense(): Promise<AdminLicense> {
@@ -819,6 +851,163 @@ export async function deleteWhatsAppOrder(id: number): Promise<void> {
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
     localStorage.setItem(WEB_WA_ORDERS_KEY, JSON.stringify(all.filter((o) => o.id !== id)));
   }
+}
+
+export interface WhatsAppCrmConfig {
+  apiUrl: string;
+  apiKey: string;
+  enabled: boolean;
+}
+
+export const DEFAULT_WA_CRM_CONFIG: WhatsAppCrmConfig = {
+  apiUrl: '',
+  apiKey: '',
+  enabled: false,
+};
+
+const WEB_WA_CRM_KEY = 'dukaan_wa_crm_v1';
+
+export async function getWhatsAppCrmConfig(): Promise<WhatsAppCrmConfig> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const raw = localStorage.getItem(WEB_WA_CRM_KEY);
+    return raw ? { ...DEFAULT_WA_CRM_CONFIG, ...JSON.parse(raw) } : DEFAULT_WA_CRM_CONFIG;
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);'
+  );
+  const row = await database.getFirstAsync<{ value: string }>(
+    'SELECT value FROM app_settings WHERE key = ?',
+    ['wa_crm_config']
+  );
+  return row ? { ...DEFAULT_WA_CRM_CONFIG, ...JSON.parse(row.value) } : DEFAULT_WA_CRM_CONFIG;
+}
+
+export async function saveWhatsAppCrmConfig(cfg: WhatsAppCrmConfig): Promise<void> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    localStorage.setItem(WEB_WA_CRM_KEY, JSON.stringify(cfg));
+    return;
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);'
+  );
+  await database.runAsync(
+    'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
+    ['wa_crm_config', JSON.stringify(cfg)]
+  );
+}
+
+export interface AuditLogEntry {
+  id: number;
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'RETURN' | 'SECURITY';
+  entity: string;
+  details: string;
+  createdAt: string;
+}
+
+const WEB_AUDIT_KEY = 'dukaan_audit_logs_v1';
+
+export async function getAuditLogs(): Promise<AuditLogEntry[]> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const raw = localStorage.getItem(WEB_AUDIT_KEY);
+    return raw ? (JSON.parse(raw) as AuditLogEntry[]) : [];
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, entity TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT DEFAULT (datetime(\'now\', \'localtime\')));'
+  );
+  return await database.getAllAsync<AuditLogEntry>(
+    'SELECT id, action, entity, details, created_at as createdAt FROM audit_logs ORDER BY id DESC LIMIT 100'
+  );
+}
+
+export async function addAuditLog(
+  action: AuditLogEntry['action'],
+  entity: string,
+  details: string
+): Promise<void> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getAuditLogs();
+    const next: AuditLogEntry = {
+      id: all.length > 0 ? Math.max(...all.map((a) => a.id)) + 1 : 1,
+      action,
+      entity,
+      details,
+      createdAt: new Date().toISOString(),
+    };
+    localStorage.setItem(WEB_AUDIT_KEY, JSON.stringify([next, ...all].slice(0, 100)));
+    return;
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, entity TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT DEFAULT (datetime(\'now\', \'localtime\')));'
+  );
+  await database.runAsync(
+    'INSERT INTO audit_logs (action, entity, details) VALUES (?, ?, ?)',
+    [action, entity, details]
+  );
+}
+
+export interface ExpenseEntry {
+  id: number;
+  title: string;
+  category: string;
+  amount: number;
+  createdAt: string;
+}
+
+const WEB_EXPENSES_KEY = 'dukaan_expenses_v1';
+
+export async function getExpenses(): Promise<ExpenseEntry[]> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const raw = localStorage.getItem(WEB_EXPENSES_KEY);
+    return raw ? (JSON.parse(raw) as ExpenseEntry[]) : [];
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, category TEXT DEFAULT "Other", amount REAL NOT NULL, created_at TEXT DEFAULT (datetime(\'now\', \'localtime\')));'
+  );
+  return await database.getAllAsync<ExpenseEntry>(
+    'SELECT id, title, category, amount, created_at as createdAt FROM expenses ORDER BY id DESC'
+  );
+}
+
+export async function addExpense(
+  title: string,
+  category: string,
+  amount: number
+): Promise<void> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getExpenses();
+    const next: ExpenseEntry = {
+      id: all.length > 0 ? Math.max(...all.map((e) => e.id)) + 1 : 1,
+      title: title.trim(),
+      category,
+      amount,
+      createdAt: new Date().toISOString(),
+    };
+    localStorage.setItem(WEB_EXPENSES_KEY, JSON.stringify([next, ...all]));
+    return;
+  }
+  const database = await getDatabase();
+  await database.execAsync(
+    'CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, category TEXT DEFAULT "Other", amount REAL NOT NULL, created_at TEXT DEFAULT (datetime(\'now\', \'localtime\')));'
+  );
+  await database.runAsync(
+    'INSERT INTO expenses (title, category, amount) VALUES (?, ?, ?)',
+    [title.trim(), category, amount]
+  );
+}
+
+export async function deleteExpense(id: number): Promise<void> {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    const all = await getExpenses();
+    localStorage.setItem(WEB_EXPENSES_KEY, JSON.stringify(all.filter((e) => e.id !== id)));
+    return;
+  }
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM expenses WHERE id = ?', [id]);
 }
 
 export interface UdhaarEntry {

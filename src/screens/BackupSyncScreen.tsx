@@ -135,6 +135,35 @@ export default function BackupSyncScreen() {
             <Text style={styles.btnText}>Sync Now</Text>
           </TouchableOpacity>
         </View>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>3. Reset / Clear All App Data</Text>
+          <Text style={styles.cardSub}>
+            Agar demo data ya purana record clean karna ho toh yahan se reset karein.
+          </Text>
+          <TouchableOpacity
+            style={[styles.btn, { backgroundColor: '#DC2626' }]}
+            onPress={() => {
+              if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+                const keys = [
+                  'dukaan_products_v1',
+                  'dukaan_bills_v1',
+                  'dukaan_returns_v1',
+                  'dukaan_customers_v1',
+                  'dukaan_udhaar_v1',
+                  'dukaan_wa_orders_v1',
+                  'dukaan_incoming_bills_v1',
+                  'dukaan_expenses_v1',
+                ];
+                keys.forEach((k) => localStorage.removeItem(k));
+                setSyncStatus('Saara app data reset ho gaya hai!');
+              } else {
+                setSyncStatus('Reset completed.');
+              }
+            }}
+          >
+            <Text style={styles.btnText}>Reset All Data</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </View>
   );
