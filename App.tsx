@@ -23,6 +23,7 @@ import ReportsScreen from './src/screens/ReportsScreen';
 import BackupSyncScreen from './src/screens/BackupSyncScreen';
 import SecurityAuditScreen from './src/screens/SecurityAuditScreen';
 import DaybookExpensesScreen from './src/screens/DaybookExpensesScreen';
+import { HelpSupportScreen, PrivacyTermsScreen } from './src/screens/InfoSupportScreens';
 import AuthScreen, { AuthUser, clearSavedSessionAsync, loadSavedSessionAsync } from './src/screens/AuthScreen';
 import { AppLanguage, LANGUAGE_LABELS, t } from './src/utils/i18n';
 import {
@@ -50,6 +51,8 @@ type TabKey =
   | 'printer'
   | 'backup'
   | 'security'
+  | 'legal'
+  | 'support'
   | 'profile';
 
 const THEME_COLORS = [
@@ -76,6 +79,8 @@ const TOOLBAR_ITEMS: { key: TabKey; label: string }[] = [
   { key: 'printer', label: 'Printer & Templates' },
   { key: 'backup', label: 'Backup & Sync' },
   { key: 'security', label: 'Security & Audit' },
+  { key: 'legal', label: 'Privacy & Terms' },
+  { key: 'support', label: 'Help & Support' },
   { key: 'profile', label: 'Profile & Theme' },
 ];
 
@@ -215,6 +220,10 @@ export default function App() {
         return <BackupSyncScreen />;
       case 'security':
         return <SecurityAuditScreen />;
+      case 'legal':
+        return <PrivacyTermsScreen />;
+      case 'support':
+        return <HelpSupportScreen />;
       case 'profile':
         return (
           <ScrollView style={{ flex: 1, backgroundColor: '#F4F6F9', padding: 16 }}>
@@ -387,6 +396,9 @@ export default function App() {
                 {t(language, 'logout')}
               </Text>
             </TouchableOpacity>
+            <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', paddingVertical: 6, backgroundColor: '#F8FAFC' }}>
+              Powered by DIGISOLVNET
+            </Text>
           </View>
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setMenuOpen(false)} />
         </View>

@@ -24,6 +24,7 @@ import {
 export default function BackupSyncScreen() {
   const [crmUrl, setCrmUrl] = useState('');
   const [syncStatus, setSyncStatus] = useState('');
+  const [storagePath, setStoragePath] = useState('Internal Storage / Documents / DukaanPOS');
 
   const handleExportBackup = async () => {
     const payload = {
@@ -101,6 +102,44 @@ export default function BackupSyncScreen() {
             <Text style={styles.bannerText}>{syncStatus}</Text>
           </View>
         ) : null}
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>0. Device Storage Path</Text>
+          <Text style={styles.cardSub}>
+            Data aur backups phone mein kahan save honge:
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={storagePath}
+            onChangeText={setStoragePath}
+            placeholder="Storage folder path"
+          />
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            {[
+              'App Internal Storage',
+              'Internal Storage / Documents / DukaanPOS',
+              'SD Card / DukaanBackup',
+            ].map((p) => (
+              <TouchableOpacity
+                key={p}
+                onPress={() => {
+                  setStoragePath(p);
+                  setSyncStatus(`Storage path set: ${p}`);
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 14,
+                  backgroundColor: storagePath === p ? '#1E3A8A' : '#E2E8F0',
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: storagePath === p ? '#FFF' : '#334155' }}>
+                  {p}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>1. Local Backup (JSON)</Text>
